@@ -1,0 +1,2 @@
+{ "private": true, "scripts": { "build": "next build" },
+  "dependencies": { "next": "15.5.29", "react": "19.1.5", "react-dom": "19.1.5" } }

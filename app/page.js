@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+/* ───────── トップのスライド（背景色が切り替わる） ───────── */
+const SLIDES = [
+  { word: "SMILE", caption: "納車の日の、この笑顔。", color: "#e3a6a0" },
+  { word: "ENGINE", caption: "自社ローン、ご相談ください。", color: "#a8d1b0" },
+  { word: "FAMILY", caption: "家族に、うれしい一台を。", color: "#a9c7e3" },
+  { word: "DRIVE", caption: "週末が、もっと楽しみに。", color: "#e8b33a" },
+];
+
 const CARS = [
   { name: "レクサス RX 200t Fスポーツ", price: "￥3,198,000" },
   { name: "メルセデス・ベンツ C200 AMGライン", price: "￥2,415,000" },
@@ -19,234 +27,246 @@ const VOICES = [
   "「遠方にもかかわらずアフターフォローにも完璧な対応です！」",
 ];
 
-const NAMES = ["トップ", "在庫車", "サービス", "お客様の声", "お問い合わせ"];
+const MENU = [
+  { label: "トップ", id: "top" },
+  { label: "在庫車", id: "stock" },
+  { label: "サービス", id: "service" },
+  { label: "お客様の声", id: "voice" },
+  { label: "お問い合わせ", id: "contact" },
+];
 
-// 逆三角形（上が広く、下が頂点）。中央の1点から画面全体まで広がる
-const TRI_START = "polygon(50% 50%, 50% 50%, 50% 50%)";
+/* ───────── 演出の設定 ───────── */
+const AUTO_MS = 4500; // 自動で次へ進む間隔
+const STRIP_MS = 1000; // 帯が走る時間
+const STRIP_STAGGER = 70; // 帯ごとのずれ
+const SWAP_MS = 615; // 帯が画面を覆いきった瞬間に中身を入れ替える
+const SHADES = [55, 70, 85, 100]; // 帯の色の濃さ（暗い→新しい背景色）
+
+// 真ん中から逆三角形（上が広く、下が頂点）に広がる
+const TRI_START = "polygon(50% 55%, 50% 55%, 50% 55%)";
 const TRI_END = "polygon(-150% -100%, 250% -100%, 50% 200%)";
-
-const DURATION = 1000;
 
 export default function Home() {
   const [index, setIndex] = useState(0);
-  const [prev, setPrev] = useState(null);
   const [menu, setMenu] = useState(false);
-  const lock = useRef(false);
-  const first = useRef(true);
-  const refs = useRef([]);
   const indexRef = useRef(0);
-  const total = NAMES.length;
+  const busy = useRef(false);
+  const first = useRef(true);
+  const imgs = useRef([]);
+  const strips = useRef([]);
 
-  const go = useCallback(
-    (n) => {
-      if (lock.current || n < 0 || n >= total || n === indexRef.current) return;
-      lock.current = true;
-      setPrev(indexRef.current);
-      indexRef.current = n;
-      setIndex(n);
-      setMenu(false);
-    },
-    [total]
-  );
+  const reduced = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // 切り替え演出：新しいスライドが中央から逆三角形に広がる
+  const go = useCallback((n) => {
+    const total = SLIDES.length;
+    const next = ((n % total) + total) % total;
+    if (busy.current || next === indexRef.current) return;
+    busy.current = true;
+
+    if (reduced()) {
+      indexRef.current = next;
+      setIndex(next);
+      busy.current = false;
+      return;
+    }
+
+    // 帯の色を、次のスライドの背景色に合わせて濃淡をつける
+    strips.current.forEach((el, i) => {
+      if (!el) return;
+      const c = SLIDES[next].color;
+      el.style.background =
+        SHADES[i] === 100 ? c : `color-mix(in srgb, ${c} ${SHADES[i]}%, #000)`;
+      el.animate(
+        [
+          { transform: "translateX(100%)", easing: "cubic-bezier(.7,0,.3,1)" },
+          { transform: "translateX(0)", offset: 0.4 },
+          { transform: "translateX(0)", offset: 0.62, easing: "cubic-bezier(.7,0,.3,1)" },
+          { transform: "translateX(-100%)" },
+        ],
+        {
+          duration: STRIP_MS,
+          delay: i * STRIP_STAGGER,
+          fill: "both",
+        }
+      );
+    });
+
+    setTimeout(() => {
+      indexRef.current = next;
+      setIndex(next);
+    }, SWAP_MS);
+    setTimeout(() => {
+      busy.current = false;
+    }, STRIP_MS + STRIP_STAGGER * (SHADES.length - 1) + 50);
+  }, []);
+
+  // 切り替わったスライドの画像を、真ん中から逆三角形に広げて見せる
   useLayoutEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const el = refs.current[index];
-    if (!el) {
-      lock.current = false;
-      return;
-    }
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const anim = el.animate(
-      [{ clipPath: TRI_START }, { clipPath: TRI_END }],
-      {
-        duration: reduce ? 1 : DURATION,
-        easing: "cubic-bezier(0.77, 0, 0.18, 1)",
-        fill: "both",
-      }
-    );
-    anim.finished
-      .then(() => {
-        setPrev(null);
-        lock.current = false;
-      })
-      .catch(() => {
-        lock.current = false;
-      });
+    const el = imgs.current[index];
+    if (!el || reduced()) return;
+    const isFirst = first.current;
+    first.current = false;
+    el.animate([{ clipPath: TRI_START }, { clipPath: TRI_END }], {
+      duration: 1000,
+      delay: isFirst ? 150 : 380,
+      easing: "cubic-bezier(.22,.7,.2,1)",
+      fill: "backwards",
+    });
   }, [index]);
 
-  // ホイール・キー・スワイプで切り替え
+  // 自動で次のスライドへ
   useEffect(() => {
-    const canScrollInside = (target, dir) => {
-      const inner = target.closest && target.closest(".inner");
-      if (!inner) return false;
-      if (inner.scrollHeight <= inner.clientHeight + 1) return false;
-      if (dir > 0) return inner.scrollTop + inner.clientHeight < inner.scrollHeight - 1;
-      return inner.scrollTop > 0;
-    };
+    if (menu) return;
+    const t = setTimeout(() => {
+      if (!document.hidden) go(indexRef.current + 1);
+    }, AUTO_MS);
+    return () => clearTimeout(t);
+  }, [index, menu, go]);
 
-    const onWheel = (e) => {
-      if (Math.abs(e.deltaY) < 20) return;
-      const dir = e.deltaY > 0 ? 1 : -1;
-      if (canScrollInside(e.target, dir)) return;
-      go(indexRef.current + dir);
-    };
-    const onKey = (e) => {
-      if (["ArrowDown", "PageDown", " "].includes(e.key)) {
-        e.preventDefault();
-        go(indexRef.current + 1);
-      } else if (["ArrowUp", "PageUp"].includes(e.key)) {
-        e.preventDefault();
-        go(indexRef.current - 1);
-      }
-    };
-    let startY = 0;
-    let startTarget = null;
-    const onStart = (e) => {
-      startY = e.touches[0].clientY;
-      startTarget = e.target;
-    };
-    const onEnd = (e) => {
-      const dy = startY - e.changedTouches[0].clientY;
-      if (Math.abs(dy) < 60) return;
-      const dir = dy > 0 ? 1 : -1;
-      if (startTarget && canScrollInside(startTarget, dir)) return;
-      go(indexRef.current + dir);
-    };
+  // 左右スワイプで切り替え
+  const touch = useRef(0);
+  const onTouchStart = (e) => (touch.current = e.touches[0].clientX);
+  const onTouchEnd = (e) => {
+    const dx = touch.current - e.changedTouches[0].clientX;
+    if (Math.abs(dx) > 50) go(indexRef.current + (dx > 0 ? 1 : -1));
+  };
 
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("touchstart", onStart, { passive: true });
-    window.addEventListener("touchend", onEnd, { passive: true });
-    return () => {
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("touchstart", onStart);
-      window.removeEventListener("touchend", onEnd);
-    };
-  }, [go]);
-
-  const cls = (i, extra) =>
-    `slide ${extra} ${i === index ? "active" : ""} ${i === prev ? "prev" : ""}`;
-
-  const slideProps = (i) => ({
-    ref: (el) => (refs.current[i] = el),
-    "aria-hidden": i !== index,
-  });
+  const jump = (id) => {
+    setMenu(false);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <main>
       <style>{css}</style>
 
-      <header className="head">
-        <button className="logo" onClick={() => go(0)}>
-          <strong>ENGINE</strong>
-          <span>USED CAR DEALER</span>
-        </button>
-        <button className="menuBtn" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>
-          {menu ? "close" : "menu"}
-        </button>
-      </header>
-
-      <nav className={`menu ${menu ? "open" : ""}`}>
-        {NAMES.map((n, i) => (
-          <button key={n} onClick={() => go(i)} tabIndex={menu ? 0 : -1}>
-            {n}
-          </button>
+      {/* ───── トップ ───── */}
+      <section id="top" className="hero" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        {SLIDES.map((s, i) => (
+          <div
+            key={s.word}
+            className={`slide ${i === index ? "active" : ""}`}
+            style={{ background: s.color }}
+            aria-hidden={i !== index}
+          >
+            <p className="ghost">{s.word}</p>
+            <img
+              ref={(el) => (imgs.current[i] = el)}
+              className="photo"
+              src="/hero.png"
+              alt=""
+            />
+            <p className="caption">{s.caption}</p>
+          </div>
         ))}
-      </nav>
 
-      <div className="dots">
-        {NAMES.map((n, i) => (
-          <button
-            key={n}
-            className={i === index ? "on" : ""}
-            onClick={() => go(i)}
-            aria-label={n}
-          />
-        ))}
-      </div>
+        {/* 切り替えの帯 */}
+        <div className="strips" aria-hidden="true">
+          {SHADES.map((_, i) => (
+            <div
+              key={i}
+              ref={(el) => (strips.current[i] = el)}
+              className="strip"
+              style={{ zIndex: SHADES.length - i }}
+            />
+          ))}
+        </div>
 
-      {/* 0: トップ */}
-      <section {...slideProps(0)} className={cls(0, "s-hero")}>
-        <div className="hero-img" style={{ backgroundImage: "url(/hero.png)" }} />
-        <div className="inner hero-inner">
-          <p className="big rise" style={{ "--i": 0 }}>SMILE</p>
-          <h1 className="rise" style={{ "--i": 1 }}>納車の日の、この笑顔。</h1>
-          <button className="scroll rise" style={{ "--i": 2 }} onClick={() => go(1)}>
-            scroll ↓
+        <header className="head">
+          <div className="logo">
+            <strong>ENGINE</strong>
+            <span>USED CAR DEALER</span>
+          </div>
+          <button className="menuBtn" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>
+            <i />
+            <i />
+            <i />
+            <span>{menu ? "close" : "menu"}</span>
           </button>
+        </header>
+
+        <div className="dots">
+          {SLIDES.map((s, i) => (
+            <button
+              key={s.word}
+              className={i === index ? "on" : ""}
+              onClick={() => go(i)}
+              aria-label={s.word}
+            />
+          ))}
+        </div>
+        <button className="scrollBtn" onClick={() => jump("stock")}>
+          scroll ↓
+        </button>
+
+        <nav className={`menu ${menu ? "open" : ""}`}>
+          {MENU.map((m) => (
+            <button key={m.id} onClick={() => jump(m.id)} tabIndex={menu ? 0 : -1}>
+              {m.label}
+            </button>
+          ))}
+        </nav>
+      </section>
+
+      {/* ───── 在庫車 ───── */}
+      <section id="stock" className="block b-stock">
+        <p className="label">STOCK</p>
+        <h2>在庫車</h2>
+        <div className="grid">
+          {CARS.map((c) => (
+            <article key={c.name} className="card">
+              <div className="ph">写真</div>
+              <h3>{c.name}</h3>
+              <p className="price">{c.price}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      {/* 1: 在庫車 */}
-      <section {...slideProps(1)} className={cls(1, "s-stock")}>
-        <div className="inner">
-          <p className="label rise" style={{ "--i": 0 }}>STOCK</p>
-          <h2 className="rise" style={{ "--i": 1 }}>在庫車</h2>
-          <div className="cards">
-            {CARS.map((c, k) => (
-              <article key={c.name} className="card rise" style={{ "--i": 2 + k }}>
-                <div className="photo">写真</div>
-                <h3>{c.name}</h3>
-                <p className="price">{c.price}</p>
-              </article>
-            ))}
-          </div>
+      {/* ───── サービス ───── */}
+      <section id="service" className="block b-service">
+        <p className="label">SERVICE</p>
+        <h2>サービス</h2>
+        <div className="grid">
+          {SERVICES.map((s) => (
+            <div key={s.title} className="item">
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 2: サービス */}
-      <section {...slideProps(2)} className={cls(2, "s-service")}>
-        <div className="inner">
-          <p className="label rise" style={{ "--i": 0 }}>SERVICE</p>
-          <h2 className="rise" style={{ "--i": 1 }}>サービス</h2>
-          <div className="list">
-            {SERVICES.map((s, k) => (
-              <div key={s.title} className="item rise" style={{ "--i": 2 + k }}>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </div>
-            ))}
-          </div>
+      {/* ───── お客様の声 ───── */}
+      <section id="voice" className="block b-voice">
+        <p className="label">VOICE</p>
+        <h2>お客様の声</h2>
+        <div className="quotes">
+          {VOICES.map((v) => (
+            <p key={v} className="quote">{v}</p>
+          ))}
         </div>
       </section>
 
-      {/* 3: お客様の声 */}
-      <section {...slideProps(3)} className={cls(3, "s-voice")}>
-        <div className="inner">
-          <p className="label rise" style={{ "--i": 0 }}>VOICE</p>
-          <h2 className="rise" style={{ "--i": 1 }}>お客様の声</h2>
-          <div className="quotes">
-            {VOICES.map((v, k) => (
-              <p key={v} className="quote rise" style={{ "--i": 2 + k }}>{v}</p>
-            ))}
-          </div>
+      {/* ───── お問い合わせ ───── */}
+      <section id="contact" className="block b-contact">
+        <h2>車のこと、お気軽にどうぞ。</h2>
+        <div className="btns">
+          <a href="https://lin.ee/cBVKx5I" target="_blank" rel="noopener noreferrer">
+            LINEで相談する
+          </a>
+          <a
+            href="https://www.instagram.com/motorsengine383"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Instagramを見る
+          </a>
         </div>
-      </section>
-
-      {/* 4: お問い合わせ */}
-      <section {...slideProps(4)} className={cls(4, "s-contact")}>
-        <div className="inner contact-inner">
-          <h2 className="rise" style={{ "--i": 0 }}>車のこと、お気軽にどうぞ。</h2>
-          <div className="btns rise" style={{ "--i": 1 }}>
-            <a href="https://lin.ee/cBVKx5I" target="_blank" rel="noopener noreferrer">
-              LINEで相談する
-            </a>
-            <a
-              href="https://www.instagram.com/motorsengine383"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Instagramを見る
-            </a>
-          </div>
-          <p className="copy rise" style={{ "--i": 2 }}>© 株式会社エンジン</p>
-        </div>
+        <p className="copy">© 株式会社エンジン</p>
       </section>
     </main>
   );
@@ -254,77 +274,74 @@ export default function Home() {
 
 const css = `
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#111}
-body{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth}
+body{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;-webkit-font-smoothing:antialiased;background:#f1ece2}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 a{color:inherit}
-main{position:fixed;inset:0;overflow:hidden}
 
-/* ヘッダー（背景色が変わっても読めるよう差分ブレンド） */
-.head{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:20px 28px;color:#fff;mix-blend-mode:difference;pointer-events:none}
-.head button{pointer-events:auto}
-.logo{display:flex;flex-direction:column;align-items:flex-start;text-align:left;line-height:1.2}
-.logo strong{font-size:22px;letter-spacing:.2em}
-.logo span{font-size:10px;letter-spacing:.3em}
-.menuBtn{font-size:14px;letter-spacing:.2em;padding:8px 0}
+/* ───── トップ ───── */
+.hero{position:relative;height:100svh;min-height:560px;overflow:hidden;color:#222;touch-action:pan-y}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden}
+.slide.active{opacity:1;visibility:visible}
 
-.menu{position:fixed;inset:0;z-index:40;background:#111;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;padding:0 10vw;clip-path:polygon(50% 0,50% 0,50% 0);visibility:hidden;transition:clip-path .7s cubic-bezier(.77,0,.18,1),visibility 0s .7s}
+.ghost{position:absolute;left:0;right:0;top:44%;text-align:center;font-family:"Times New Roman","Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(88px,26vmin,300px);line-height:1;color:#fff;opacity:.6;letter-spacing:.01em;white-space:nowrap;pointer-events:none}
+.slide.active .ghost{animation:ghostIn 1.1s .45s cubic-bezier(.22,.7,.2,1) both}
+@keyframes ghostIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:.6;transform:none}}
+
+.photo{position:absolute;left:50%;bottom:7%;height:78%;width:min(100%,900px);transform:translateX(-50%);object-fit:contain;object-position:center bottom;user-select:none;-webkit-user-drag:none}
+.slide.active .photo{animation:float 6s 1.4s ease-in-out infinite alternate}
+@keyframes float{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-8px)}}
+
+.caption{position:absolute;left:0;right:0;bottom:calc(7% - 26px);text-align:center;font-family:"Hiragino Mincho ProN","Yu Mincho","Times New Roman",serif;font-size:clamp(13px,1.6vw,18px);letter-spacing:.14em;color:#fff}
+.slide.active .caption{animation:capIn .9s .9s ease both}
+@keyframes capIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 切り替えの帯 */
+.strips{position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden}
+.strip{position:absolute;inset:0;transform:translateX(100%)}
+
+/* ヘッダー */
+.head{position:absolute;top:0;left:0;right:0;z-index:30;display:flex;justify-content:space-between;align-items:flex-start;padding:20px 24px;pointer-events:none}
+.head>*{pointer-events:auto}
+.logo{display:flex;flex-direction:column;line-height:1.15}
+.logo strong{font-size:22px;letter-spacing:.14em}
+.logo span{font-size:9px;letter-spacing:.22em;font-weight:700}
+.menuBtn{display:flex;flex-direction:column;align-items:flex-end;gap:4px;padding:4px 0}
+.menuBtn i{display:block;width:22px;height:2px;background:#222}
+.menuBtn i:nth-child(2){width:16px}
+.menuBtn span{font-size:10px;letter-spacing:.18em;margin-top:2px}
+
+.dots{position:absolute;left:24px;bottom:22px;z-index:30;display:flex;gap:14px}
+.dots button{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.7);transition:transform .3s,background .3s}
+.dots button.on{background:#fff;transform:scale(1.6)}
+.scrollBtn{position:absolute;right:24px;bottom:16px;z-index:30;font-size:12px;letter-spacing:.14em;color:#fff;padding:8px 0}
+
+/* メニュー（真ん中から逆三角形に広がる） */
+.menu{position:absolute;inset:0;z-index:40;background:#1b1b1b;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:6px;padding:0 10vw;clip-path:polygon(50% 55%,50% 55%,50% 55%);visibility:hidden;transition:clip-path .7s cubic-bezier(.77,0,.18,1),visibility 0s .7s}
 .menu.open{clip-path:polygon(-150% -100%,250% -100%,50% 200%);visibility:visible;transition:clip-path .7s cubic-bezier(.77,0,.18,1),visibility 0s}
-.menu button{font-size:clamp(28px,6vw,56px);font-weight:700;padding:6px 0;text-align:left}
+.menu button{font-size:clamp(26px,6vw,48px);font-weight:700;padding:6px 0;text-align:left}
 .menu button:hover{opacity:.6}
 
-.dots{position:fixed;right:22px;top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;gap:14px;mix-blend-mode:difference}
-.dots button{width:10px;height:10px;border-radius:50%;border:1.5px solid #fff;transition:background .3s,transform .3s}
-.dots button.on{background:#fff;transform:scale(1.3)}
-
-/* スライド共通 */
-.slide{position:absolute;inset:0;visibility:hidden;z-index:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.slide.prev{visibility:visible;z-index:1}
-.slide.active{visibility:visible;z-index:2}
-.inner{position:relative;width:100%;max-height:100%;overflow-y:auto;padding:96px 8vw 64px;scrollbar-width:none}
-.inner::-webkit-scrollbar{display:none}
-
-/* 切り替え後に文字がふわっと出る（シンプルな演出） */
-.rise{opacity:0;transform:translateY(28px);transition:opacity .3s,transform .3s}
-.slide.prev .rise{opacity:1;transform:none}
-.slide.active .rise{opacity:1;transform:none;transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1);transition-delay:calc(.55s + var(--i,0) * .12s)}
-/* 最初に開いた時はすぐ出す */
-.slide.s-hero.active .rise{transition-delay:calc(.15s + var(--i,0) * .15s)}
-
-.label{font-size:13px;letter-spacing:.25em;margin-bottom:10px;opacity:.8}
-h2{font-size:clamp(34px,6vw,64px);font-weight:800;letter-spacing:.04em;margin-bottom:40px;line-height:1.2}
+/* ───── 下のコンテンツ ───── */
+.block{padding:clamp(64px,10vw,120px) 8vw}
+.label{font-size:13px;letter-spacing:.25em;margin-bottom:10px;opacity:.75}
+h2{font-size:clamp(32px,5.5vw,60px);font-weight:800;letter-spacing:.04em;margin-bottom:40px;line-height:1.25}
 h3{font-size:clamp(16px,1.6vw,20px);font-weight:700;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;max-width:1100px}
 
-/* トップ */
-.s-hero{background:#0d1b2a;color:#fff}
-.hero-img{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.55}
-.s-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,27,42,.35),rgba(13,27,42,.75))}
-.hero-inner{z-index:1;z-index:3;text-align:center;overflow:visible}
-.big{font-size:clamp(72px,18vw,220px);font-weight:900;letter-spacing:.06em;line-height:1}
-.s-hero h1{font-size:clamp(20px,3.4vw,38px);font-weight:700;letter-spacing:.12em;margin-top:20px}
-.scroll{margin-top:48px;font-size:14px;letter-spacing:.25em;border-bottom:1px solid #fff;padding-bottom:4px}
-
-/* 在庫車 */
-.s-stock{background:#f1ece2;color:#1a1a1a}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;max-width:1100px}
-.photo{aspect-ratio:4/3;background:#d6d0c2;display:flex;align-items:center;justify-content:center;color:#8a8473;margin-bottom:14px}
+.b-stock{background:#f1ece2;color:#1a1a1a}
+.ph{aspect-ratio:4/3;background:#d6d0c2;display:flex;align-items:center;justify-content:center;color:#8a8473;margin-bottom:14px}
 .price{margin-top:6px;font-size:clamp(18px,2vw,24px);font-weight:800}
 
-/* サービス */
-.s-service{background:#d8301c;color:#fff}
-.list{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;max-width:1100px}
+.b-service{background:#d8301c;color:#fff}
 .item{border-top:2px solid #fff;padding-top:18px}
 .item p{margin-top:10px;line-height:1.9;font-size:15px}
 
-/* お客様の声 */
-.s-voice{background:#0f2a43;color:#fff}
+.b-voice{background:#0f2a43;color:#fff}
 .quotes{display:flex;flex-direction:column;gap:28px;max-width:900px}
 .quote{font-size:clamp(18px,2.6vw,30px);font-weight:700;line-height:1.7}
 
-/* お問い合わせ */
-.s-contact{background:#f5c400;color:#111}
-.contact-inner{text-align:center}
-.contact-inner h2{margin-bottom:36px}
+.b-contact{background:#f5c400;color:#111;text-align:center}
 .btns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
 .btns a{display:inline-block;padding:16px 32px;background:#111;color:#fff;text-decoration:none;font-weight:700;letter-spacing:.06em;transition:transform .25s}
 .btns a:hover{transform:translateY(-3px)}
@@ -332,13 +349,16 @@ h3{font-size:clamp(16px,1.6vw,20px);font-weight:700;line-height:1.5}
 
 @media (max-width:760px){
   .head{padding:16px 18px}
-  .inner{padding:84px 22px 48px}
-  .cards,.list{grid-template-columns:1fr;gap:20px}
-  .cards .photo{aspect-ratio:16/7}
-  h2{margin-bottom:24px}
-  .dots{right:10px;gap:12px}
+  .dots{left:18px}
+  .scrollBtn{right:18px}
+  .photo{height:70%;bottom:9%}
+  .ghost{top:46%}
+  .caption{bottom:calc(9% - 28px)}
+  .grid{grid-template-columns:1fr;gap:24px}
+  .ph{aspect-ratio:16/8}
 }
 @media (prefers-reduced-motion:reduce){
-  .rise,.slide.active .rise{transition:none;transition-delay:0s}
+  .slide.active .ghost,.slide.active .caption,.slide.active .photo{animation:none}
+  .strips{display:none}
 }
 `;

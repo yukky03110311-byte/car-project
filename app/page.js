@@ -86,6 +86,78 @@ const NAV = [
   { label: "CONTACT", id: "contact" },
 ];
 
+/* ═════════ 浮かぶ車（中心から外へ、逆三角形に広がる） ═════════
+   画像を使う場合は public/cars/car-1.png 〜 car-12.png（背景透明のPNG）を置く。
+   画像がない番号は、代わりに簡単な車のイラストが出ます。 */
+const SPRITES = [
+  { x: 12, y: 21, s: 20, r: 4, bt: 4.6, c: "#d9382c" },
+  { x: 37, y: 19, s: 21, r: 3, bt: 5.4, c: "#2f5fa8" },
+  { x: 63, y: 19, s: 21, r: 4, bt: 4.2, c: "#f4f1ea" },
+  { x: 88, y: 21, s: 20, r: 3, bt: 5.8, c: "#d9382c" },
+  { x: 23, y: 34, s: 19, r: 5, bt: 5.0, c: "#2f5fa8" },
+  { x: 50, y: 33, s: 22, r: 3, bt: 4.8, c: "#d9382c" },
+  { x: 77, y: 34, s: 19, r: 5, bt: 5.6, c: "#f4f1ea" },
+  { x: 36, y: 46, s: 17, r: 4, bt: 4.4, c: "#f4f1ea" },
+  { x: 64, y: 46, s: 17, r: 4, bt: 5.2, c: "#2f5fa8" },
+  { x: 7, y: 42, s: 14, r: 6, bt: 6.0, c: "#d9382c", blur: 3 },
+  { x: 93, y: 44, s: 14, r: 6, bt: 6.4, c: "#2f5fa8", blur: 3 },
+  { x: 50, y: 12, s: 12, r: 5, bt: 6.2, c: "#f4f1ea", blur: 2 },
+];
+
+function CarSvg({ color }) {
+  return (
+    <svg viewBox="0 0 120 60" width="100%" aria-hidden="true">
+      <path d="M8 40Q8 30 20 28L34 14Q38 10 44 10H78Q84 10 88 14L100 28Q112 30 112 40V46H8Z" fill={color} />
+      <path d="M38 17L28 28H58V14H44Q41 14 38 17Z" fill="#fff" opacity=".8" />
+      <path d="M62 14V28H92L82 17Q80 14 77 14Z" fill="#fff" opacity=".8" />
+      <circle cx="32" cy="46" r="9" fill="#222" />
+      <circle cx="32" cy="46" r="4" fill="#ccc" />
+      <circle cx="88" cy="46" r="9" fill="#222" />
+      <circle cx="88" cy="46" r="4" fill="#ccc" />
+    </svg>
+  );
+}
+
+function CarSprite({ p, k }) {
+  const [fail, setFail] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.complete && el.naturalWidth === 0) setFail(true);
+  }, []);
+  const style = {
+    left: `${p.x}%`,
+    top: `${p.y}%`,
+    width: `${p.s}vmin`,
+    "--dx": `${50 - p.x}vw`,
+    "--dy": `${55 - p.y}svh`,
+    "--d": `${0.55 + k * 0.07}s`,
+    "--bt": `${p.bt}s`,
+    "--r0": `${p.r}deg`,
+    "--r1": `${-p.r}deg`,
+  };
+  const inner = {
+    filter: `${p.blur ? `blur(${p.blur}px) ` : ""}drop-shadow(0 8px 10px rgba(0,0,0,.18))`,
+  };
+  return (
+    <div className="sp" style={style}>
+      <div className="spi" style={inner}>
+        {fail ? (
+          <CarSvg color={p.c} />
+        ) : (
+          <img
+            ref={ref}
+            src={`/cars/car-${k + 1}.png`}
+            alt=""
+            draggable={false}
+            onError={() => setFail(true)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ═════════ 演出の設定 ═════════ */
 const AUTO_MS = 4500;
 const STRIP_MS = 1000;
@@ -100,6 +172,12 @@ const TRI_END = "polygon(-150% -100%, 250% -100%, 50% 200%)";
 export default function Home() {
   const [index, setIndex] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [heroOk, setHeroOk] = useState(false);
+  useEffect(() => {
+    const im = new Image();
+    im.onload = () => setHeroOk(true);
+    im.src = "/hero.png";
+  }, []);
   const [solid, setSolid] = useState(false);
   const [ready, setReady] = useState(false);
   const indexRef = useRef(0);
@@ -265,12 +343,19 @@ export default function Home() {
             aria-hidden={i !== index}
           >
             <p className="ghost">{s.word}</p>
-            <img
-              ref={(el) => (imgs.current[i] = el)}
-              className="photo"
-              src="/hero.png"
-              alt=""
-            />
+            <div className="sprites" aria-hidden="true">
+              {SPRITES.map((p, k) => (
+                <CarSprite key={k} p={p} k={k} />
+              ))}
+            </div>
+            {heroOk && (
+              <img
+                ref={(el) => (imgs.current[i] = el)}
+                className="photo"
+                src="/hero.png"
+                alt=""
+              />
+            )}
             <p className="caption">{s.caption}</p>
           </div>
         ))}
@@ -421,7 +506,7 @@ export default function Home() {
           <div className="track">
             {[...SLIDES, ...SLIDES, ...SLIDES, ...SLIDES].map((s, i) => (
               <div key={i} className="tile" style={{ background: s.color }}>
-                <img src="/hero.png" alt="" />
+                {heroOk && <img src="/hero.png" alt="" />}
               </div>
             ))}
           </div>
@@ -523,6 +608,13 @@ main{overflow-x:hidden}
 .ghost{position:absolute;left:0;right:0;top:44%;text-align:center;font-family:"Times New Roman","Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(88px,26vmin,300px);line-height:1;color:#fff;opacity:.6;letter-spacing:.01em;white-space:nowrap;pointer-events:none}
 .slide.active .ghost{animation:ghostIn 1.1s .45s cubic-bezier(.22,.7,.2,1) both}
 @keyframes ghostIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:.6;transform:none}}
+.sprites{position:absolute;inset:0;pointer-events:none}
+.sp{position:absolute;translate:-50% -50%}
+.spi img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.slide.active .sp{animation:burst 1.3s var(--d) cubic-bezier(.16,1.08,.3,1) both}
+.slide.active .spi{animation:bob var(--bt) calc(var(--d) + 1.3s) ease-in-out infinite alternate}
+@keyframes burst{from{transform:translate(var(--dx),var(--dy)) scale(.12) rotate(-50deg);opacity:0}25%{opacity:1}to{transform:none;opacity:1}}
+@keyframes bob{from{transform:translateY(0) rotate(var(--r0))}to{transform:translateY(-14px) rotate(var(--r1))}}
 .photo{position:absolute;left:50%;bottom:7%;height:78%;width:min(100%,900px);transform:translateX(-50%);object-fit:contain;object-position:center bottom;user-select:none;-webkit-user-drag:none}
 .slide.active .photo{animation:float 6s 1.4s ease-in-out infinite alternate}
 @keyframes float{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-8px)}}
@@ -630,7 +722,7 @@ h3{font-size:clamp(15px,1.6vw,19px);font-weight:700;line-height:1.6}
   .svc,.svc.rev{flex-direction:column;align-items:stretch;gap:20px}
 }
 @media (prefers-reduced-motion:reduce){
-  .slide.active .ghost,.slide.active .caption,.slide.active .photo,.blob,.track{animation:none}
+  .slide.active .ghost,.slide.active .caption,.slide.active .photo,.slide.active .sp,.slide.active .spi,.blob,.track{animation:none}
   .strips{display:none}
   .ready .rv{opacity:1;transform:none;transition:none}
 }

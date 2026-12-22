@@ -99,9 +99,6 @@ const SPRITES = [
   { x: 77, y: 34, s: 19, r: 5, bt: 5.6, c: "#f4f1ea" },
   { x: 36, y: 46, s: 17, r: 4, bt: 4.4, c: "#f4f1ea" },
   { x: 64, y: 46, s: 17, r: 4, bt: 5.2, c: "#2f5fa8" },
-  { x: 7, y: 42, s: 14, r: 6, bt: 6.0, c: "#d9382c", blur: 3 },
-  { x: 93, y: 44, s: 14, r: 6, bt: 6.4, c: "#2f5fa8", blur: 3 },
-  { x: 50, y: 12, s: 12, r: 5, bt: 6.2, c: "#f4f1ea", blur: 2 },
 ];
 
 function CarSvg({ color }) {
@@ -130,8 +127,9 @@ function CarSprite({ p, k }) {
     top: `${p.y}%`,
     width: `${p.s}vmin`,
     "--dx": `${50 - p.x}vw`,
-    "--dy": `${55 - p.y}svh`,
-    "--d": `${0.55 + k * 0.07}s`,
+    "--dy": `${58 - p.y}svh`,
+    "--sr": `${(k % 2 ? 1 : -1) * (28 + ((k * 17) % 40))}deg`,
+    "--d": `${k * 0.025}s`,
     "--bt": `${p.bt}s`,
     "--r0": `${p.r}deg`,
     "--r1": `${-p.r}deg`,
@@ -178,6 +176,7 @@ export default function Home() {
     im.onload = () => setHeroOk(true);
     im.src = "/hero.png";
   }, []);
+  const [intro, setIntro] = useState(true);
   const [solid, setSolid] = useState(false);
   const [ready, setReady] = useState(false);
   const indexRef = useRef(0);
@@ -199,6 +198,7 @@ export default function Home() {
     if (reduced()) {
       indexRef.current = next;
       setIndex(next);
+      setIntro(false);
       busy.current = false;
       return;
     }
@@ -222,6 +222,7 @@ export default function Home() {
     setTimeout(() => {
       indexRef.current = next;
       setIndex(next);
+      setIntro(false);
     }, SWAP_MS);
     setTimeout(() => {
       busy.current = false;
@@ -334,7 +335,7 @@ export default function Home() {
       </div>
 
       {/* ───── トップ ───── */}
-      <section id="top" className="hero" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <section id="top" className={`hero ${intro ? "intro" : ""}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {SLIDES.map((s, i) => (
           <div
             key={s.word}
@@ -611,10 +612,12 @@ main{overflow-x:hidden}
 .sprites{position:absolute;inset:0;pointer-events:none}
 .sp{position:absolute;translate:-50% -50%}
 .spi img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
-.slide.active .sp{animation:burst 1.3s var(--d) cubic-bezier(.16,1.08,.3,1) both}
-.slide.active .spi{animation:bob var(--bt) calc(var(--d) + 1.3s) ease-in-out infinite alternate}
-@keyframes burst{from{transform:translate(var(--dx),var(--dy)) scale(.12) rotate(-50deg);opacity:0}25%{opacity:1}to{transform:none;opacity:1}}
-@keyframes bob{from{transform:translateY(0) rotate(var(--r0))}to{transform:translateY(-14px) rotate(var(--r1))}}
+.hero{--base:.78s}
+.hero.intro{--base:.2s}
+.slide.active .sp{animation:toss 1.15s calc(var(--base) + var(--d)) cubic-bezier(.1,.85,.25,1) both}
+.slide.active .spi{animation:bob var(--bt) calc(var(--base) + 1.3s) ease-in-out infinite alternate}
+@keyframes toss{from{transform:translate(var(--dx),var(--dy)) scale(.22) rotate(var(--sr))}to{transform:none}}
+@keyframes bob{from{transform:translateY(0) rotate(var(--r0))}to{transform:translateY(-8px) rotate(var(--r1))}}
 .photo{position:absolute;left:50%;bottom:7%;height:78%;width:min(100%,900px);transform:translateX(-50%);object-fit:contain;object-position:center bottom;user-select:none;-webkit-user-drag:none}
 .slide.active .photo{animation:float 6s 1.4s ease-in-out infinite alternate}
 @keyframes float{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-8px)}}
